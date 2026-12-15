@@ -1,7 +1,7 @@
+import string
 import bni
 
 var math = bni.load("math-bni")
-var std = bni.load("std-bni")
 
 print("Name: " + bni.getname(math))
 print("Version: " + bni.getversion(math))
@@ -19,15 +19,15 @@ print(math.divide(100, 4))
 
 print("--- Constants ---")
 
-std.printf("%.15f\n",math.pi)
-std.printf("%.15f\n",math.e)
-std.printf("%.15f\n",math.sqrt2)
+print(string.format('%.15f', math.pi))
+print(string.format('%.15f', math.e))
+print(string.format('%.15f', math.sqrt2))
 print(math.answer)
 print(math.enabled)
 print(math.description)
 
 print("--- Constant calculations ---")
 
-std.printf("%.15f\n",math.pi * 2)
-std.printf("%.15f\n",math.pi * math.pi)
-std.printf("%.15f\n",math.sqrt2 / 2)
+print(string.format('%.15f', math.pi * 2))
+print(string.format('%.15f', math.pi * math.pi))
+print(string.format('%.15f', math.sqrt2 / 2))
