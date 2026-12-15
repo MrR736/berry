@@ -24,9 +24,11 @@
 #include <ctype.h>
 #include <inttypes.h>
 
+#if BE_USE_PRECOMPILED_OBJECT
 extern const bclass be_class_list;
 extern const bclass be_class_map;
 extern const bclass be_class_bytes;
+#endif
 
 #if BE_USE_SOLIDIFY_MODULE
 #include <inttypes.h>
@@ -268,7 +270,11 @@ static void m_solidify_bvalue(bvm *vm, bbool str_literal, const bvalue * value, 
         binstance * ins = (binstance *) var_toobj(value);
         bclass * cl = ins->_class;
 
+#if BE_USE_PRECOMPILED_OBJECT
         if (cl ==  &be_class_bytes) {
+#else
+        if (strcmp(be_str2cstr(cl->name),"bytes") == 0) {
+#endif
             const void * bufptr = var_toobj(&ins->members[0]);
             int32_t len = var_toint(&ins->members[1]);
             size_t hex_len = len * 2 + 1;
@@ -283,12 +289,21 @@ static void m_solidify_bvalue(bvm *vm, bbool str_literal, const bvalue * value, 
             be_raise(vm, "internal_error", "instance must not have a super/sub class");
         } else {
             const char * cl_ptr = "";
+#if BE_USE_PRECOMPILED_OBJECT
             if (cl == &be_class_map) { cl_ptr = "map"; }
             else if (cl == &be_class_list) { cl_ptr = "list"; }
+#else
+            if (strcmp(be_str2cstr(cl->name),"map")) { cl_ptr = "map"; }
+            else if (strcmp(be_str2cstr(cl->name),"list")) { cl_ptr = "list"; }
+#endif
             else { be_raise(vm, "internal_error", "unsupported class"); }
 
             logfmt("be_const_simple_instance(be_nested_simple_instance(&be_class_%s, {\n", cl_ptr);
+#if BE_USE_PRECOMPILED_OBJECT
             if (cl == &be_class_map) {
+#else
+            if (strcmp(be_str2cstr(cl->name),"map")) {
+#endif
                 logfmt("        be_const_map( * ");
             } else {
                 logfmt("        be_const_list( * ");
