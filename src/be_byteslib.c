@@ -970,7 +970,8 @@ static int m_getfloat(bvm *vm)
                 be = be_tobool(vm, 3);
             }
             int32_t ret_i = be ? buf_get4_be(&attr, idx) : buf_get4_le(&attr, idx);
-            ret_f = *(float*) &ret_i;
+            // ret_f = *(float*) &ret_i;
+            memcpy(&ret_f, &ret_i, sizeof(ret_f));
         }
         be_pop(vm, argc - 1);
         be_pushreal(vm, ret_f);

@@ -138,7 +138,8 @@ void be_print_inst(binstruction ins, int pc, void* fout)
         break;
     }
     memcpy(__lbuf_tmp, __lbuf, strlen(__lbuf) + 1);
-    logbuf("%s\n", __lbuf_tmp);
+    //logbuf("%s\n", __lbuf_tmp);
+    logbuf("%.*s\n", (int)sizeof(__lbuf) - 2, __lbuf_tmp);
     if (fout) {
         be_fwrite(fout, __lbuf, strlen(__lbuf));
     } else {

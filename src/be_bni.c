@@ -109,7 +109,9 @@ static int bni_has_library_suffix(const char *name) {
 		return 0;
 	}
 
+#if defined(_WIN32) || defined(__APPLE__)
 	size_t n = strlen(name);
+#endif
 
 #ifdef _WIN32
 	return n >= 4 && strcmp(name + n - 4, ".dll") == 0;
