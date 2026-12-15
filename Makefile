@@ -76,7 +76,6 @@ ifneq ($(OS),Windows_NT)
 endif
 
 BNI_MODULES = \
-    $(BNI_PREFIX)std-bni.$(BNI_EXT) \
     $(BNI_PREFIX)math-bni.$(BNI_EXT) \
     $(BNI_PREFIX)string-bni.$(BNI_EXT) \
     $(BNI_PREFIX)counter-bni.$(BNI_EXT)
@@ -86,10 +85,6 @@ BNI_MODULES = \
 all: bni-modules
 
 bni-modules: $(BNI_MODULES)
-
-$(BNI_PREFIX)std-bni.$(BNI_EXT): examples/native/std_bni.c
-	$(MSG) [BNI] Building $@
-	$(Q)$(CC) $(BNI_CFLAGS) $(BNI_SHARED_FLAGS) $< -o $@
 
 $(BNI_PREFIX)math-bni.$(BNI_EXT): examples/native/math_bni.c
 	$(MSG) [BNI] Building $@

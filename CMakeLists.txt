@@ -84,7 +84,6 @@ if (BE_USE_BNI_MODULE)
     set_target_properties(${TARGET_NAME} PROPERTIES POSITION_INDEPENDENT_CODE ON)
   endfunction()
 
-  add_bni_module(std-bni ${CMAKE_CURRENT_SOURCE_DIR}/examples/native/std_bni.c)
   add_bni_module(math-bni ${CMAKE_CURRENT_SOURCE_DIR}/examples/native/math_bni.c)
   add_bni_module(string-bni ${CMAKE_CURRENT_SOURCE_DIR}/examples/native/string_bni.c)
   add_bni_module(counter-bni ${CMAKE_CURRENT_SOURCE_DIR}/examples/native/counter_bni.c)
