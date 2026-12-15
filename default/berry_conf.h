@@ -1,5 +1,6 @@
 /********************************************************************
 ** Copyright (c) 2018-2020 Guan Wenliang
+** Copyright (c) 2026 MrR736
 ** This file is part of the Berry default interpreter.
 ** skiars@qq.com, https://github.com/Skiars/berry
 ** See Copyright Notice in the LICENSE file or at
@@ -230,6 +231,35 @@
 #define BE_USE_SOLIDIFY_MODULE          1
 #define BE_USE_INTROSPECT_MODULE        1
 #define BE_USE_STRICT_MODULE            1
+#define BE_USE_BNI_MODULE               1
+
+#if BE_USE_BNI_MODULE
+#define BNI_OWNER_KEY                "__bni_owner"
+
+#if BE_USE_PRECOMPILED_OBJECT
+#define BNI_MAX_EXPORTS              128
+#define BNI_MAX_CONSTANTS            256
+#define BNI_MAX_LIBRARY_DIRS         14
+#define BNI_MAX_DIR_LENGTH           128
+#define BNI_ERROR_BUFFER_SIZE        192
+#define BNI_MAX_PATH_LENGTH          256
+#else
+#define BNI_MAX_EXPORTS              1024
+#define BNI_MAX_CONSTANTS            1024
+#define BNI_MAX_LIBRARY_DIRS         32
+#define BNI_MAX_DIR_LENGTH           1024
+#define BNI_ERROR_BUFFER_SIZE        1024
+#define BNI_MAX_PATH_LENGTH          32767
+#endif
+
+#ifdef _WIN32
+#define BNI_DEFAULT_LIBRARY_DIR_COUNT 4
+#elif defined(__APPLE__)
+#define BNI_DEFAULT_LIBRARY_DIR_COUNT 7
+#else
+#define BNI_DEFAULT_LIBRARY_DIR_COUNT 7
+#endif
+#endif /* BE_USE_BNI_MODULE */
 
 /* Macro: BE_EXPLICIT_XXX
  * If these macros are defined, the corresponding function will

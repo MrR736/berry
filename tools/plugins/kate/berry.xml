@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE language>
+<language name="Berry"
+          section="Sources"
+          version="1"
+          kateversion="5.62"
+          extensions="*.be"
+          mimetype="text/x-berry"
+          author="Custom Berry syntax definition"
+          license="MIT">
+
+  <highlighting>
+    <!-- Reserved words from the Berry language reference. -->
+    <list name="keywords">
+      <item>as</item>
+      <item>do</item>
+      <item>static</item>
+    </list>
+
+    <list name="declarations">
+      <item>var</item>
+    </list>
+
+    <list name="control-flow">
+      <item>if</item>
+      <item>elif</item>
+      <item>else</item>
+      <item>while</item>
+      <item>for</item>
+      <item>end</item>
+      <item>break</item>
+      <item>continue</item>
+      <item>return</item>
+      <item>try</item>
+      <item>except</item>
+      <item>raise</item>
+    </list>
+
+    <list name="constants">
+      <item>true</item>
+      <item>false</item>
+      <item>nil</item>
+    </list>
+
+    <!-- Core global names. Berry modules and host applications may add more. -->
+    <list name="builtins">
+      <item>assert</item>
+      <item>print</item>
+      <item>input</item>
+      <item>type</item>
+      <item>classof</item>
+      <item>classname</item>
+      <item>isinstance</item>
+      <item>issubclass</item>
+      <item>compile</item>
+      <item>module</item>
+      <item>int</item>
+      <item>real</item>
+      <item>bool</item>
+      <item>str</item>
+      <item>bytes</item>
+      <item>list</item>
+      <item>map</item>
+      <item>range</item>
+      <item>file</item>
+      <item>open</item>
+      <item>size</item>
+      <item>super</item>
+      <item>call</item>
+    </list>
+
+    <contexts>
+      <context name="Normal" attribute="Normal Text" lineEndContext="#stay">
+        <DetectSpaces/>
+
+        <!-- Comments: Berry supports # line comments and #- ... -# blocks. -->
+        <StringDetect String="#-" attribute="Comment" context="Block Comment"/>
+        <DetectChar char="#" attribute="Comment" context="Line Comment"/>
+
+        <!-- Formatted strings must be recognized before ordinary identifiers. -->
+        <RegExpr String="f(?=&quot;)" attribute="String" context="Formatted Double Start"/>
+        <RegExpr String="f(?=')" attribute="String" context="Formatted Single Start"/>
+
+        <DetectChar char="&quot;" attribute="String" context="Double String"/>
+        <DetectChar char="'" attribute="String" context="Single String"/>
+
+        <!-- Declaration introducers get a short-lived context for their names. -->
+        <RegExpr String="\bdef\b" attribute="Declaration" context="Function Declaration"/>
+        <RegExpr String="\bclass\b" attribute="Declaration" context="Class Declaration"/>
+        <RegExpr String="\bimport\b" attribute="Declaration" context="Import Statement"/>
+
+        <keyword String="control-flow" attribute="Control Flow"/>
+        <keyword String="declarations" attribute="Declaration"/>
+        <keyword String="keywords" attribute="Keyword"/>
+        <keyword String="constants" attribute="Constant"/>
+        <keyword String="builtins" attribute="Built-in Function"/>
+
+        <!-- Numeric literals. Berry integers are decimal or hexadecimal. -->
+        <RegExpr String="\b0[xX][0-9A-Fa-f]+\b" attribute="Hexadecimal"/>
+        <RegExpr String="(?:\b[0-9]+\.[0-9]*|\.[0-9]+|\b[0-9]+)[eE][+-]?[0-9]+\b" attribute="Float"/>
+        <RegExpr String="\b[0-9]+\.(?!\.)[0-9]*|\.[0-9]+" attribute="Float"/>
+        <RegExpr String="\b[0-9]+\b" attribute="Integer"/>
+
+        <!-- Range must be checked before the single-character dot rule. -->
+        <StringDetect String=".." attribute="Operator"/>
+
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*(?=\s*\()" attribute="Function"/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*" attribute="Identifier"/>
+
+        <AnyChar String="(){}[],;:" attribute="Punctuation"/>
+        <RegExpr String="(&lt;&lt;=|&gt;&gt;=|\+=|-=|\*=|/=|%=|&amp;=|\|=|\^=|==|!=|&lt;=|&gt;=|&lt;&lt;|&gt;&gt;|&amp;&amp;|\|\||-&gt;)" attribute="Operator"/>
+        <RegExpr String="[=+\-*/%&amp;|^~!?:&lt;&gt;]" attribute="Operator"/>
+        <DetectChar char="." attribute="Operator" context="After Dot"/>
+      </context>
+
+      <context name="Function Declaration" attribute="Normal Text" lineEndContext="#pop">
+        <DetectSpaces/>
+        <DetectChar char="(" attribute="Punctuation" context="#pop"/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*" attribute="Function Name" context="#pop"/>
+      </context>
+
+      <context name="Class Declaration" attribute="Normal Text" lineEndContext="#pop">
+        <DetectSpaces/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*" attribute="Class Name" context="#pop"/>
+      </context>
+
+      <!-- Import grammar: import module [as alias], comma-separated names,
+           or import "module-name" as alias. -->
+      <context name="Import Statement" attribute="Normal Text" lineEndContext="#pop">
+        <DetectSpaces/>
+        <RegExpr String="\bas\b" attribute="Keyword" context="Import Alias"/>
+        <DetectChar char="&quot;" attribute="String" context="Import String"/>
+        <DetectChar char="'" attribute="String" context="Import String Single"/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*" attribute="Namespace"/>
+        <DetectChar char="," attribute="Punctuation"/>
+      </context>
+
+      <context name="Import Alias" attribute="Normal Text" lineEndContext="#pop">
+        <DetectSpaces/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*" attribute="Namespace" context="#pop"/>
+      </context>
+
+      <context name="Import String" attribute="String" lineEndContext="#pop">
+        <DetectChar char="&quot;" attribute="String" context="#pop"/>
+        <RegExpr String="\\." attribute="Escape"/>
+        <RegExpr String="[^&quot;\\]+" attribute="String"/>
+      </context>
+
+      <context name="Import String Single" attribute="String" lineEndContext="#pop">
+        <DetectChar char="'" attribute="String" context="#pop"/>
+        <RegExpr String="\\." attribute="Escape"/>
+        <RegExpr String="[^'\\]+" attribute="String"/>
+      </context>
+
+      <!-- After a field-access dot, highlight the next identifier as a member.
+           Spaces are tolerated, and the context ends after the member name. -->
+      <context name="After Dot" attribute="Normal Text" lineEndContext="#pop">
+        <DetectSpaces/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*" attribute="Member" context="#pop"/>
+      </context>
+
+      <context name="Line Comment" attribute="Comment" lineEndContext="#pop">
+        <RegExpr String=".*" attribute="Comment"/>
+      </context>
+
+      <context name="Block Comment" attribute="Comment" lineEndContext="#stay">
+        <StringDetect String="-#" attribute="Comment" context="#pop"/>
+        <RegExpr String="[^-]+|-(?!#)" attribute="Comment"/>
+      </context>
+
+      <context name="Double String" attribute="String" lineEndContext="#stay">
+        <DetectChar char="&quot;" attribute="String" context="#pop"/>
+        <RegExpr String="\\(x[0-9A-Fa-f]{2}|[0-7]{3}|[\\&quot;'abfnrtv])" attribute="Escape"/>
+        <RegExpr String="[^&quot;\\]+" attribute="String"/>
+      </context>
+
+      <context name="Single String" attribute="String" lineEndContext="#stay">
+        <DetectChar char="'" attribute="String" context="#pop"/>
+        <RegExpr String="\\(x[0-9A-Fa-f]{2}|[0-7]{3}|[\\&quot;'abfnrtv])" attribute="Escape"/>
+        <RegExpr String="[^'\\]+" attribute="String"/>
+      </context>
+
+      <!-- The f prefix is consumed in Normal; these contexts consume the quote. -->
+      <context name="Formatted Double Start" attribute="String" lineEndContext="#stay">
+        <DetectChar char="&quot;" attribute="String" context="Formatted Double String"/>
+      </context>
+
+      <context name="Formatted Single Start" attribute="String" lineEndContext="#stay">
+        <DetectChar char="'" attribute="String" context="Formatted Single String"/>
+      </context>
+
+      <context name="Formatted Double String" attribute="String" lineEndContext="#stay">
+        <DetectChar char="&quot;" attribute="String" context="#pop"/>
+        <StringDetect String="{{" attribute="String"/>
+        <StringDetect String="}}" attribute="String"/>
+        <DetectChar char="{" attribute="Interpolation" context="Interpolation"/>
+        <RegExpr String="\\(x[0-9A-Fa-f]{2}|[0-7]{3}|[\\&quot;'abfnrtv])" attribute="Escape"/>
+        <RegExpr String="[^&quot;{}\\]+" attribute="String"/>
+        <DetectChar char="}" attribute="String"/>
+      </context>
+
+      <context name="Formatted Single String" attribute="String" lineEndContext="#stay">
+        <DetectChar char="'" attribute="String" context="#pop"/>
+        <StringDetect String="{{" attribute="String"/>
+        <StringDetect String="}}" attribute="String"/>
+        <DetectChar char="{" attribute="Interpolation" context="Interpolation"/>
+        <RegExpr String="\\(x[0-9A-Fa-f]{2}|[0-7]{3}|[\\&quot;'abfnrtv])" attribute="Escape"/>
+        <RegExpr String="[^'{}\\]+" attribute="String"/>
+        <DetectChar char="}" attribute="String"/>
+      </context>
+
+      <!-- Expressions inside f-string braces. Nested braces are supported. -->
+      <context name="Interpolation" attribute="Normal Text" lineEndContext="#stay">
+        <DetectChar char="}" attribute="Interpolation" context="#pop"/>
+        <DetectChar char="{" attribute="Punctuation" context="Nested Interpolation"/>
+        <DetectChar char="&quot;" attribute="String" context="Double String"/>
+        <DetectChar char="'" attribute="String" context="Single String"/>
+        <keyword String="control-flow" attribute="Control Flow"/>
+        <keyword String="declarations" attribute="Declaration"/>
+        <keyword String="keywords" attribute="Keyword"/>
+        <keyword String="constants" attribute="Constant"/>
+        <keyword String="builtins" attribute="Built-in Function"/>
+        <RegExpr String="\b0[xX][0-9A-Fa-f]+\b" attribute="Hexadecimal"/>
+        <RegExpr String="(?:\b[0-9]+\.[0-9]*|\.[0-9]+|\b[0-9]+)[eE][+-]?[0-9]+\b" attribute="Float"/>
+        <RegExpr String="\b[0-9]+\.(?!\.)[0-9]*|\.[0-9]+" attribute="Float"/>
+        <RegExpr String="\b[0-9]+\b" attribute="Integer"/>
+        <StringDetect String=".." attribute="Operator"/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*(?=\s*\()" attribute="Function"/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*" attribute="Identifier"/>
+        <RegExpr String="(&lt;&lt;=|&gt;&gt;=|\+=|-=|\*=|/=|%=|&amp;=|\|=|\^=|==|!=|&lt;=|&gt;=|&lt;&lt;|&gt;&gt;|&amp;&amp;|\|\||-&gt;)" attribute="Operator"/>
+        <RegExpr String="[=+\-*/%&amp;|^~!?:&lt;&gt;]" attribute="Operator"/>
+      </context>
+
+      <context name="Nested Interpolation" attribute="Normal Text" lineEndContext="#stay">
+        <DetectChar char="}" attribute="Interpolation" context="#pop"/>
+        <DetectChar char="{" attribute="Punctuation" context="Nested Interpolation"/>
+        <DetectChar char="&quot;" attribute="String" context="Double String"/>
+        <DetectChar char="'" attribute="String" context="Single String"/>
+        <keyword String="control-flow" attribute="Control Flow"/>
+        <keyword String="declarations" attribute="Declaration"/>
+        <keyword String="keywords" attribute="Keyword"/>
+        <keyword String="constants" attribute="Constant"/>
+        <keyword String="builtins" attribute="Built-in Function"/>
+        <RegExpr String="\b0[xX][0-9A-Fa-f]+\b" attribute="Hexadecimal"/>
+        <RegExpr String="(?:\b[0-9]+\.[0-9]*|\.[0-9]+|\b[0-9]+)[eE][+-]?[0-9]+\b" attribute="Float"/>
+        <RegExpr String="\b[0-9]+\.(?!\.)[0-9]*|\.[0-9]+" attribute="Float"/>
+        <RegExpr String="\b[0-9]+\b" attribute="Integer"/>
+        <StringDetect String=".." attribute="Operator"/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*(?=\s*\()" attribute="Function"/>
+        <RegExpr String="[A-Za-z_][A-Za-z0-9_]*" attribute="Identifier"/>
+        <RegExpr String="(&lt;&lt;=|&gt;&gt;=|\+=|-=|\*=|/=|%=|&amp;=|\|=|\^=|==|!=|&lt;=|&gt;=|&lt;&lt;|&gt;&gt;|&amp;&amp;|\|\||-&gt;)" attribute="Operator"/>
+        <RegExpr String="[=+\-*/%&amp;|^~!?:&lt;&gt;]" attribute="Operator"/>
+      </context>
+    </contexts>
+
+    <itemDatas>
+      <itemData name="Normal Text" defStyleNum="dsNormal"/>
+      <itemData name="Keyword" defStyleNum="dsKeyword"/>
+      <itemData name="Declaration" defStyleNum="dsKeyword"/>
+      <itemData name="Control Flow" defStyleNum="dsControlFlow"/>
+      <itemData name="Constant" defStyleNum="dsConstant"/>
+      <itemData name="Built-in Function" defStyleNum="dsBuiltIn"/>
+      <itemData name="Function" defStyleNum="dsFunction"/>
+      <itemData name="Function Name" defStyleNum="dsFunction"/>
+      <itemData name="Class Name" defStyleNum="dsDataType"/>
+      <itemData name="Member" defStyleNum="dsAttribute"/>
+      <itemData name="Identifier" defStyleNum="dsNormal"/>
+      <itemData name="Namespace" defStyleNum="dsNamespace"/>
+      <itemData name="Comment" defStyleNum="dsComment"/>
+      <itemData name="String" defStyleNum="dsString"/>
+      <itemData name="Escape" defStyleNum="dsSpecialChar"/>
+      <itemData name="Interpolation" defStyleNum="dsSpecialChar"/>
+      <itemData name="Hexadecimal" defStyleNum="dsBaseN"/>
+      <itemData name="Integer" defStyleNum="dsDecVal"/>
+      <itemData name="Float" defStyleNum="dsFloat"/>
+      <itemData name="Operator" defStyleNum="dsOperator"/>
+      <itemData name="Punctuation" defStyleNum="dsPunctuation"/>
+    </itemDatas>
+  </highlighting>
+
+  <general>
+    <comments>
+      <comment name="singleLine" start="#"/>
+      <comment name="multiLine" start="#-" end="-#"/>
+    </comments>
+    <keywords casesensitive="1"/>
+  </general>
+</language>

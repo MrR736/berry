@@ -1,5 +1,6 @@
 /********************************************************************
 ** Copyright (c) 2018-2020 Guan Wenliang
+** Copyright (c) 2026 MrR736
 ** This file is part of the Berry default interpreter.
 ** skiars@qq.com, https://github.com/Skiars/berry
 ** See Copyright Notice in the LICENSE file or at
@@ -23,6 +24,7 @@ be_extern_native_module(solidify);
 be_extern_native_module(introspect);
 be_extern_native_module(strict);
 be_extern_native_module(undefined);
+be_extern_native_module(bni);
 
 /* user-defined modules declare start */
 
@@ -66,6 +68,9 @@ BERRY_LOCAL const bntvmodule_t* const be_module_table[] = {
 #endif
 #if BE_USE_STRICT_MODULE
     &be_native_module(strict),
+#endif
+#if BE_USE_BNI_MODULE
+    &be_native_module(bni),
 #endif
     &be_native_module(undefined),
     /* user-defined modules register start */
