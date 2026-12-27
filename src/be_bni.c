@@ -1,13 +1,16 @@
 #include "be_mem.h"
 #include "berry.h"
 #include "bni.h"
-#include "be_limits.h"
 
 #if BE_USE_BNI_MODULE
+#ifndef TASMOTA
+#include "be_limits.h"	/* Tasmota's Berry does not ship this header */
+#endif
 #include <string.h>
 #include <stdio.h>
 
-#ifdef _WIN32
+#if !BE_USE_STATIC_BNI
+#if defined(_WIN32)
 #include <windows.h>
 
 static void* be_dlopen(const char *file) {
@@ -59,22 +62,64 @@ static char* be_dlerror(void) {
 	return dlerror();
 }
 #endif
+#endif
 
 // Native library structure
-typedef struct {
+typedef struct BNILibrary {
+	struct BNILibrary *next;
+	size_t refs; /* number of live Berry owner objects */
 	bvm *vm;
+#if !BE_USE_STATIC_BNI
 	void *handle;
+#endif
 	const BNIInfo *info;
 
 	size_t export_count;
 	size_t constant_count;
 
-	int initialized;
-	int active;
+	bbool initialized;
+	bbool active;
 } BNILibrary;
 
-#define BNI_HAS_FIELD(info, field) ((info)->struct_size >= offsetof(BNIInfo, field) + sizeof(((BNIInfo *)0)->field))
+/*
+ * Libraries currently loaded, one entry per (vm, info) pair, so that
+ * initialize and finalize run once however often a module is loaded.
+ */
+static BNILibrary *bni_loaded = NULL;
 
+static BNILibrary *bni_find(bvm *vm, const BNIInfo *info) {
+	BNILibrary *lib;
+	for (lib = bni_loaded; lib; lib = lib->next) {
+		if (lib->vm == vm && lib->info == info) return lib;
+	}
+	return NULL;
+}
+
+static bbool bni_is_loaded(bvm *vm, const BNILibrary *ptr) {
+	BNILibrary *lib;
+	for (lib = bni_loaded; lib; lib = lib->next) {
+		if (lib == ptr && lib->vm == vm) return btrue;
+	}
+	return bfalse;
+}
+
+static void bni_unlink(BNILibrary *ptr) {
+	BNILibrary **link;
+	for (link = &bni_loaded; *link; link = &(*link)->next) {
+		if (*link == ptr) {
+			*link = ptr->next;
+			return;
+		}
+	}
+}
+
+#if BE_USE_STATIC_BNI
+#define BNI_HAS_FIELD(info, field) (btrue)
+#else
+#define BNI_HAS_FIELD(info, field) ((info)->struct_size >= offsetof(BNIInfo, field) + sizeof(((BNIInfo*)0)->field))
+#endif
+
+#if !BE_USE_STATIC_BNI
 /*
  * Library search directories
  *
@@ -272,24 +317,72 @@ static void *bni_open_library(const char *name,char *error_buffer,size_t error_s
 	// Finally try the exact name.
 	return bni_try_open(name, error_buffer, error_size);
 }
+#else
+static const char *bni_basename(const char *path)
+{
+	if (!path) return NULL;
+
+	const char *filename = path;
+	const char *p;
+
+	if ((p = strrchr(filename, '/')) != NULL)
+		filename = p + 1;
+
+	if ((p = strrchr(filename, '\\')) != NULL)
+		filename = p + 1;
+
+	return filename;
+}
+
+// p/i/l/o/libmy.so -> my
+static const char *bni_library_reformat(const char *name)
+{
+	if (!name) return NULL;
+
+	const char *filename = bni_basename(name);
+	if (!filename || !filename[0]) return NULL;
+
+	/* No extension: preserve the original filename. */
+	const char *suffix = strrchr(filename, '.');
+	if (!suffix || suffix == filename) return filename;
+
+	/* Remove "lib" prefix once. */
+	if (strncmp(filename, "lib", 3) == 0) filename += 3;
+
+	suffix = strrchr(filename, '.');
+	if (suffix == filename) return filename;
+
+	static char buffer[BNI_MAX_PATH_LENGTH];
+
+	size_t len = (size_t)(suffix - filename);
+	if (len >= sizeof(buffer)) return NULL;
+
+	memcpy(buffer, filename, len);
+	buffer[len] = '\0';
+
+	return buffer;
+}
+#endif
 
 // Release native library resources
 static void bni_release(BNILibrary *lib) {
 	if (!lib || !lib->active) return;
 
-	lib->active = 0;
+	lib->active = bfalse;
 	if (lib->initialized) {
-		lib->initialized = 0;
+		lib->initialized = bfalse;
 		if (lib->info && BNI_HAS_FIELD(lib->info, finalize) && lib->info->finalize) {
 			lib->info->finalize(lib->vm);
 		}
 	}
 
+#if !BE_USE_STATIC_BNI
 	if (lib->handle) {
 		void *handle = lib->handle;
 		lib->handle = NULL;
 		be_dlclose(handle);
 	}
+#endif
 }
 
 static BNILibrary *get_bni_library(bvm *vm) {
@@ -306,8 +399,8 @@ static BNILibrary *get_bni_library(bvm *vm) {
 	BNILibrary *lib = (BNILibrary *)be_tocomptr(vm, -1);
 	be_pop(vm, 1);
 
-	if (!lib || !lib->active || !lib->info) {
-		be_raise(vm, "io_error", "BNI library is unloaded");
+	if (!bni_is_loaded(vm, lib) || !lib->active) {
+		be_raise(vm, "value_error", "module is not a BNI module");
 		return NULL;
 	}
 
@@ -318,7 +411,8 @@ static BNILibrary *get_bni_library(bvm *vm) {
 static int m_bni_destroy(bvm *vm) {
 	BNILibrary *lib = (BNILibrary *)be_tocomptr(vm, 1);
 
-	if (lib) {
+	if (lib && --lib->refs == 0) {
+		bni_unlink(lib);
 		bni_release(lib);
 		be_os_free(lib);
 	}
@@ -398,16 +492,11 @@ static int bni_push_constant(bvm *vm, const bntypeinfo *constant) {
 
 // bni.module(path)
 static int m_bni_module(bvm *vm) {
-	void *handle;
-
-	BNIGetInfo get_info;
 	const BNIInfo *info;
 
 	BNILibrary *lib;
 
 	const char *path;
-
-	char dlerr[BNI_ERROR_BUFFER_SIZE];
 
 	size_t i;
 
@@ -422,8 +511,12 @@ static int m_bni_module(bvm *vm) {
 
 	path = be_tostring(vm, 1);
 
+#if !BE_USE_STATIC_BNI
+	BNIGetInfo get_info;
+	char dlerr[BNI_ERROR_BUFFER_SIZE];
+
 	// Open library using configured search paths.
-	handle = bni_open_library(path,dlerr,sizeof(dlerr));
+	void *handle = bni_open_library(path,dlerr,sizeof(dlerr));
 
 	if (!handle) {
 		be_raise(vm, "io_error",dlerr[0] ? dlerr : "cannot load library");
@@ -462,6 +555,14 @@ static int m_bni_module(bvm *vm) {
 
 	// Get library information.
 	info = get_info();
+#else
+	info = bni_static_get_info(bni_library_reformat(path));
+
+	if (!info) {
+		be_raise(vm, "io_error", be_pushfstring(vm, "BNI module '%s' not found", path));
+		return 0;
+	}
+#endif
 
 	if (!info ||
 		info->struct_size < offsetof(BNIInfo, struct_size) + sizeof(info->struct_size) ||
@@ -471,7 +572,9 @@ static int m_bni_module(bvm *vm) {
 		!BNI_HAS_FIELD(info, export_count) ||
 		!BNI_HAS_FIELD(info, constant_count) ||
 		!BNI_HAS_FIELD(info, constants)) {
+#if !BE_USE_STATIC_BNI
 		be_dlclose(handle);
+#endif
 		be_raise(vm, "io_error", "invalid BNI library information");
 		return 0;
 	}
@@ -480,9 +583,11 @@ static int m_bni_module(bvm *vm) {
 		!info->name ||
 		(info->export_count > 0 && !info->exports) ||
 		info->export_count > BNI_MAX_EXPORTS ||
-		info->constant_count > BNI_MAX_EXPORTS ||
+		info->constant_count > BNI_MAX_CONSTANTS ||
 		(info->constant_count > 0 && !info->constants)) {
+#if !BE_USE_STATIC_BNI
 		be_dlclose(handle);
+#endif
 		be_raise(vm, "io_error", "incompatible BNI library");
 		return 0;
 	}
@@ -491,21 +596,27 @@ static int m_bni_module(bvm *vm) {
 		size_t j;
 		const bnfuncinfo *entry = &info->exports[i];
 
-		if (strcmp(entry->name, BNI_OWNER_KEY) == 0) {
+		if (!entry->name || !entry->function) {
+#if !BE_USE_STATIC_BNI
 			be_dlclose(handle);
-			be_raise(vm, "io_error", "BNI exports uses a reserved name");
+#endif
+			be_raise(vm, "io_error", "invalid BNI export");
 			return 0;
 		}
 
-		if (!entry->name || !entry->function) {
+		if (strcmp(entry->name, BNI_OWNER_KEY) == 0) {
+#if !BE_USE_STATIC_BNI
 			be_dlclose(handle);
-			be_raise(vm, "io_error", "invalid BNI export");
+#endif
+			be_raise(vm, "io_error", "BNI exports uses a reserved name");
 			return 0;
 		}
 
 		for (j = 0; j < i; ++j) {
 			if (strcmp(entry->name, info->exports[j].name) == 0) {
+#if !BE_USE_STATIC_BNI
 				be_dlclose(handle);
+#endif
 				be_raise(vm, "io_error", "duplicate BNI export name");
 				return 0;
 			}
@@ -517,13 +628,17 @@ static int m_bni_module(bvm *vm) {
 		const bntypeinfo *constant = &info->constants[i];
 
 		if (!constant->name || constant->name[0] == '\0') {
+#if !BE_USE_STATIC_BNI
 			be_dlclose(handle);
+#endif
 			be_raise(vm, "io_error", "invalid BNI constant name");
 			return 0;
 		}
 
 		if (strcmp(constant->name, BNI_OWNER_KEY) == 0) {
+#if !BE_USE_STATIC_BNI
 			be_dlclose(handle);
+#endif
 			be_raise(vm, "io_error", "BNI constant uses a reserved name");
 			return 0;
 		}
@@ -531,7 +646,9 @@ static int m_bni_module(bvm *vm) {
 		/* Check duplicate constants. */
 		for (j = 0; j < i; ++j) {
 			if (strcmp(constant->name, info->constants[j].name) == 0) {
+#if !BE_USE_STATIC_BNI
 				be_dlclose(handle);
+#endif
 				be_raise(vm, "io_error", "duplicate BNI constant name");
 				return 0;
 			}
@@ -540,7 +657,9 @@ static int m_bni_module(bvm *vm) {
 		/* Check collisions with functions. */
 		for (j = 0; j < info->export_count; ++j) {
 			if (strcmp(constant->name, info->exports[j].name) == 0) {
+#if !BE_USE_STATIC_BNI
 				be_dlclose(handle);
+#endif
 				be_raise(vm, "io_error", "BNI constant conflicts with function export");
 				return 0;
 			}
@@ -555,50 +674,69 @@ static int m_bni_module(bvm *vm) {
 
 			case BNI_TYPE_STRING:
 				if (!constant->v.s) {
+#if !BE_USE_STATIC_BNI
 					be_dlclose(handle);
+#endif
 					be_raise(vm, "io_error", "null BNI string constant");
 					return 0;
 				}
 				break;
 
 			default:
+#if !BE_USE_STATIC_BNI
 				be_dlclose(handle);
+#endif
 				be_raise(vm, "io_error", "unsupported BNI constant type");
 				return 0;
 		}
 	}
 
-	// Allocate library owner.
-	lib = be_os_malloc(sizeof(BNILibrary));
+	// Reuse the library if this VM already has it loaded.
+	lib = bni_find(vm, info);
 
-	if (!lib) {
+	if (lib) {
+#if !BE_USE_STATIC_BNI
+		/* The first load still holds its own handle. */
 		be_dlclose(handle);
-		be_raise(vm, "io_error", "out of memory");
-		return 0;
-	}
+#endif
+	} else {
+		lib = be_os_malloc(sizeof(BNILibrary));
 
-	memset(lib, 0, sizeof(BNILibrary));
-
-	lib->vm = vm;
-	lib->handle = handle;
-	lib->info = info;
-	lib->export_count = info->export_count;
-	lib->constant_count = info->constant_count;
-	lib->active = 1;
-
-	// Initialize native library.
-	if (BNI_HAS_FIELD(info, initialize) && info->initialize) {
-		if (info->initialize(vm) != 0) {
-			lib->active = 0;
-			lib->handle = NULL;
-			be_os_free(lib);
+		if (!lib) {
+#if !BE_USE_STATIC_BNI
 			be_dlclose(handle);
-			be_raise(vm, "io_error","BNI library initialization failed");
+#endif
+			be_raise(vm, "memory_error", "out of memory");
 			return 0;
 		}
-	}
 
-	lib->initialized = 1;
+		memset(lib, 0, sizeof(BNILibrary));
+
+		lib->vm = vm;
+#if !BE_USE_STATIC_BNI
+		lib->handle = handle;
+#endif
+		lib->info = info;
+		lib->export_count = info->export_count;
+		lib->constant_count = info->constant_count;
+		lib->active = btrue;
+
+		// Initialize native library.
+		if (BNI_HAS_FIELD(info, initialize) && info->initialize) {
+			if (info->initialize(vm) != 0) {
+#if !BE_USE_STATIC_BNI
+				be_dlclose(handle);
+#endif
+				be_os_free(lib);
+				be_raise(vm, "io_error","BNI library initialization failed");
+				return 0;
+			}
+		}
+
+		lib->initialized = btrue;
+		lib->next = bni_loaded;
+		bni_loaded = lib;
+	}
 
 	// Create Berry module.
 	be_newmodule(vm);
@@ -611,13 +749,13 @@ static int m_bni_module(bvm *vm) {
 	be_newcomobj(vm, lib, m_bni_destroy);
 
 	owner = be_absindex(vm, -1);
+	++lib->refs;
 
 	// Attach owner to module.
 	be_pushvalue(vm, owner);
 
 	if (!be_setmember(vm, module, BNI_OWNER_KEY)) {
 		be_pop(vm, 1);
-		bni_release(lib);
 		be_raise(vm, "io_error","cannot attach BNI library owner");
 		return 0;
 	}
@@ -642,7 +780,6 @@ static int m_bni_module(bvm *vm) {
 		// Register function in module.
 		if (!be_setmember(vm,module,info->exports[i].name)) {
 			be_pop(vm, 1);
-			bni_release(lib);
 			be_raise(vm, "io_error","cannot register BNI export");
 			return 0;
 		}
@@ -655,13 +792,11 @@ static int m_bni_module(bvm *vm) {
 		const bntypeinfo *constant = &info->constants[i];
 
 		if (!bni_push_constant(vm, constant)) {
-			bni_release(lib);
 			return 0;
 		}
 
 		if (!be_setmember(vm, module, constant->name)) {
 			be_pop(vm, 1);
-			bni_release(lib);
 			be_raise(vm, "io_error", "cannot register BNI constant");
 			return 0;
 		}
@@ -709,6 +844,7 @@ static int m_bni_setlibrariesdirectory(bvm *vm) {
 		return 0;
 	}
 
+#if !BE_USE_STATIC_BNI
 	const char *dir = be_tostring(vm, 1);
 	size_t len = strlen(dir);
 
@@ -723,6 +859,7 @@ static int m_bni_setlibrariesdirectory(bvm *vm) {
 		memcpy(bni_library_dirs[0], dir, len + 1);
 		bni_library_dir_count = 1;
 	}
+#endif
 
 	be_return_nil(vm);
 }
@@ -735,6 +872,7 @@ static int m_bni_setlibrariesdirectory(bvm *vm) {
  * Example:
  * "/lib;/usr/lib;/path/mylibs"
  */
+#if !BE_USE_STATIC_BNI
 static int bni_validate_directories(const char *dirs,size_t *directory_count) {
 	const char *start = dirs;
 	const char *end;
@@ -780,15 +918,18 @@ static int bni_copy_directories(const char *dirs) {
 	bni_library_dir_count = count;
 	return 1;
 }
+#endif
 
 static int m_bni_setlibrariesdirectorys(bvm *vm) {
-	const char *dirs;
-	size_t count;
-
 	if (be_top(vm) < 1 || !be_isstring(vm, 1)) {
 		be_raise(vm, "type_error","setlibrariesdirectorys() expects a string");
 		return 0;
 	}
+
+#if !BE_USE_STATIC_BNI
+	const char *dirs;
+	size_t count;
+
 
 	dirs = be_tostring(vm, 1);
 
@@ -800,20 +941,22 @@ static int m_bni_setlibrariesdirectorys(bvm *vm) {
 	(void)count;
 
 	bni_copy_directories(dirs);
+#endif
 
 	be_return_nil(vm);
 }
 
 // bni.addlibrarydirectory("/opt/mylibs")
 static int m_bni_addlibrariesdirectory(bvm *vm) {
-	const char *dir;
-	size_t len;
-	size_t i;
-
 	if (be_top(vm) < 1 || !be_isstring(vm, 1)) {
 		be_raise(vm, "type_error","addlibrarydirectory() expects a string");
 		return 0;
 	}
+
+#if !BE_USE_STATIC_BNI
+	const char *dir;
+	size_t len;
+	size_t i;
 
 	dir = be_tostring(vm, 1);
 	len = strlen(dir);
@@ -843,13 +986,16 @@ static int m_bni_addlibrariesdirectory(bvm *vm) {
 	memcpy(bni_library_dirs[bni_library_dir_count],dir,len + 1);
 
 	++bni_library_dir_count;
+#endif
 
 	be_return_nil(vm);
 }
 
 // bni.getlibrariesdirectorys()
-// Returns: "/lib;/usr/lib;/path/mylibs"
+// Returns: "/lib;/usr/lib;/path/mylibs" or "Static BNI enabled"
 static int m_bni_getlibrariesdirectorys(bvm *vm) {
+
+#if !BE_USE_STATIC_BNI
 	size_t i;
 	size_t total = 1; // Null terminator
 
@@ -883,7 +1029,20 @@ static int m_bni_getlibrariesdirectorys(bvm *vm) {
 
 	// Release temporary buffer.
 	be_os_free(buffer);
+#else
+	be_pushstring(vm, "Static BNI enabled");
+#endif
+	be_return(vm);
+}
 
+static int m_bni_getlibrariesdirectorys_len(bvm *vm) {
+	be_pushint(vm,
+#if BE_USE_STATIC_BNI
+		0
+#else
+		(bint)bni_library_dir_count
+#endif
+	);
 	be_return(vm);
 }
 
@@ -922,11 +1081,6 @@ static int m_bni_getauthor(bvm *vm) {
 
 	if (BNI_HAS_FIELD(lib->info, author) && lib->info->author) be_pushstring(vm, lib->info->author);
 	else be_pushnil(vm);
-	be_return(vm);
-}
-
-static int m_bni_getlibrariesdirectorys_len(bvm *vm) {
-	be_pushint(vm, (bint)bni_library_dir_count);
 	be_return(vm);
 }
 
@@ -1116,12 +1270,18 @@ static int m_bni_getcontributors_len(bvm *vm) {
 		be_return(vm);
 	}
 
+	bint count = (bint)lib->info->contributors_count;
+
+#ifndef TASMOTA
 	if (lib->info->contributors_count > (size_t)BINT_MAX) {
+#else
+	if (count < 0 || (size_t)count != lib->info->contributors_count) {
+#endif
 		be_raise(vm, "value_error", "too many contributors");
 		return 0;
 	}
 
-	be_pushint(vm, (bint)lib->info->contributors_count);
+	be_pushint(vm, count);
 	be_return(vm);
 }
 

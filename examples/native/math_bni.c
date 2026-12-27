@@ -93,7 +93,7 @@ static const char *contributors[] = {
 	"Contributor3",
 };
 
-static const BNIInfo info = {
+static const BNIInfo minfo = {
 	.abi_version = BNI_ABI_VERSION,
 	.struct_size = sizeof(BNIInfo),
 
@@ -115,6 +115,7 @@ static const BNIInfo info = {
 	.finalize = NULL,
 };
 
-BNIEXPORT const BNIInfo* BNICALL Berry_GetInfo(void) {
-	return &info;
+BNI_DEFINE_GET_INFO(math)
+{
+	return &minfo;
 }

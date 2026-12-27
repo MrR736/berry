@@ -45,6 +45,18 @@ else()
     message(FATAL_ERROR "BE_USE_BNI_MODULE must be defined as 0 or 1 in ${BERRY_CONF_FILE}")
 endif()
 
+file(STRINGS "${BERRY_CONF_FILE}" BE_USE_STATIC_BNI_LINE REGEX "^[ \t]*#define[ \t]+BE_USE_STATIC_BNI[ \t]+[01]")
+
+if(BE_USE_STATIC_BNI_LINE MATCHES "BE_USE_STATIC_BNI[ \t]+1")
+    set(BE_USE_STATIC_BNI ON)
+    message(STATUS "BNI objects enabled")
+elseif(BE_USE_STATIC_BNI_LINE MATCHES "BE_USE_STATIC_BNI[ \t]+0")
+    set(BE_USE_STATIC_BNI OFF)
+    message(STATUS "BNI objects disabled")
+else()
+    message(FATAL_ERROR "BE_USE_STATIC_BNI must be defined as 0 or 1 in ${BERRY_CONF_FILE}")
+endif()
+
 # berry library
 file(GLOB SOURCES src/*.c)
 add_library(libberry ${SOURCES})
@@ -70,7 +82,11 @@ endif()
 
 if (BE_USE_BNI_MODULE)
   function(add_bni_module TARGET_NAME SOURCE_FILE)
-    add_library(${TARGET_NAME} SHARED ${SOURCE_FILE})
+    if(BE_USE_STATIC_BNI)
+      add_library(${TARGET_NAME} STATIC ${SOURCE_FILE})
+    else()
+      add_library(${TARGET_NAME} SHARED ${SOURCE_FILE})
+    endif()
     target_include_directories(${TARGET_NAME}
       PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -87,4 +103,8 @@ if (BE_USE_BNI_MODULE)
   add_bni_module(math-bni ${CMAKE_CURRENT_SOURCE_DIR}/examples/native/math_bni.c)
   add_bni_module(string-bni ${CMAKE_CURRENT_SOURCE_DIR}/examples/native/string_bni.c)
   add_bni_module(counter-bni ${CMAKE_CURRENT_SOURCE_DIR}/examples/native/counter_bni.c)
+  if(BE_USE_STATIC_BNI)
+    target_sources(berry PRIVATE examples/native/module.c)
+    target_link_libraries(berry PRIVATE math-bni string-bni counter-bni)
+  endif()
 endif()

@@ -44,7 +44,7 @@ static const bnfuncinfo exports[] = {
 	{"reset",     l_reset},
 };
 
-static const BNIInfo info = {
+static const BNIInfo cinfo = {
 	.abi_version = BNI_ABI_VERSION,
 	.struct_size = sizeof(BNIInfo),
 
@@ -60,7 +60,7 @@ static const BNIInfo info = {
 	.finalize = l_finalize
 };
 
-BNIEXPORT const BNIInfo *BNICALL Berry_GetInfo(void)
+BNI_DEFINE_GET_INFO(counter)
 {
-	return &info;
+	return &cinfo;
 }

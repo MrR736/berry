@@ -234,6 +234,8 @@
 #define BE_USE_BNI_MODULE               1
 
 #if BE_USE_BNI_MODULE
+#define BE_USE_STATIC_BNI               1
+
 #define BNI_OWNER_KEY                "__bni_owner"
 
 #if BE_USE_PRECOMPILED_OBJECT
@@ -249,7 +251,7 @@
 #define BNI_MAX_LIBRARY_DIRS         32
 #define BNI_MAX_DIR_LENGTH           1024
 #define BNI_ERROR_BUFFER_SIZE        1024
-#define BNI_MAX_PATH_LENGTH          32767
+#define BNI_MAX_PATH_LENGTH          1024
 #endif
 
 #ifdef _WIN32

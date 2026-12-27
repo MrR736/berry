@@ -53,7 +53,7 @@ extern "C" {
 
 #define BNI_VERSION_MAJOR 1
 #define BNI_VERSION_MINOR 0
-#define BNI_VERSION_PATCH 0
+#define BNI_VERSION_PATCH 1
 
 #define BNI_MAKE_VERSION(maj, min, pat) \
 	((((uint32_t)(maj) & 0x3FF) << 20) | (((uint32_t)(min) & 0x3FF) << 10) | ((uint32_t)(pat) & 0x3FF))
@@ -69,9 +69,9 @@ extern "C" {
 #define BNI_CCOUNT(a) (sizeof(a) / sizeof((a)[0]))
 
 /* BNI constant types */
-#define BNI_TYPE_INT     1
-#define BNI_TYPE_REAL    2
-#define BNI_TYPE_BOOL    3
+#define BNI_TYPE_INT	 1
+#define BNI_TYPE_REAL	2
+#define BNI_TYPE_BOOL	3
 #define BNI_TYPE_STRING  4
 //#define BNI_TYPE_OBJECT  5
 
@@ -80,22 +80,22 @@ extern "C" {
  * @brief native define information
  */
 typedef struct bntypeinfo {
-	const char *name;                               /**< name */
-	int type;                                       /**< type */
+	const char *name;							/**< name */
+	int type;									/**< type */
 	union tvalue {
-		bint i;                                     /**< i */
-		breal r;                                    /**< r */
-		bbool b;                                    /**< b */
-		const char *s;                              /**< s */
-//		const void *o;                              /**< o */
+		bint i;									/**< i */
+		breal r;								/**< r */
+		bbool b;								/**< b */
+		const char *s;							/**< s */
+//		const void *o;							/**< o */
 #ifdef __cplusplus
-		BE_CONSTEXPR tvalue(bint v) : i(v) {}        /**< i */
-		BE_CONSTEXPR tvalue(breal v) : r(v) {}       /**< r */
-		BE_CONSTEXPR tvalue(bbool v) : b(v) {}       /**< b */
+		BE_CONSTEXPR tvalue(bint v) : i(v) {}	/**< i */
+		BE_CONSTEXPR tvalue(breal v) : r(v) {}	/**< r */
+		BE_CONSTEXPR tvalue(bbool v) : b(v) {}	/**< b */
 		BE_CONSTEXPR tvalue(const char *v) : s(v) {} /**< s */
 //		BE_CONSTEXPR tvalue(const void *v) : o(v) {} /**< o */
 #endif
-	} v;                                            /**< v */
+	} v; /**< v */
 #ifdef __cplusplus
 	BE_CONSTEXPR bntypeinfo(const char *name, bint v) :
 		name(name), type(BNI_TYPE_INT), v(bint(v)) {}
@@ -189,11 +189,28 @@ typedef struct BNIInfo {
 	const char **contributors;
 } BNIInfo;
 
-/* Function pointer used by the BNI loader with dlsym(). */
+/* Function pointer used by the BNI loader. */
 typedef const BNIInfo* (BNICALL *BNIGetInfo)(void);
+
+typedef struct {
+	const char *name;
+	BNIGetInfo getInfo;
+} BNIStaticLibrary;
+
+#if BE_USE_STATIC_BNI
+#define BNI_GET_INFO_SYMBOL(MODULE) Berry_GetInfo_##MODULE
+
+BNIEXPORT const BNIInfo* BNICALL bni_static_get_info(const char *name);
+#else
+#define BNI_GET_INFO_SYMBOL(MODULE) Berry_GetInfo
 
 /* Entry point implemented by each native BNI library. */
 BNIEXPORT const BNIInfo* BNICALL Berry_GetInfo(void);
+#endif
+
+#define BNI_DECLARE_GET_INFO(MODULE) extern const BNIInfo* BNICALL BNI_GET_INFO_SYMBOL(MODULE)(void)
+/* Define a native library information entry point. */
+#define BNI_DEFINE_GET_INFO(MODULE) BNIEXPORT const BNIInfo* BNICALL BNI_GET_INFO_SYMBOL(MODULE)(void)
 
 #ifdef __cplusplus
 }
