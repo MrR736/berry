@@ -15,11 +15,9 @@ extern const size_t __bni_libraries_len;
 BNIEXPORT const BNIInfo* BNICALL bni_static_get_info(const char *name) {
 	if (name == NULL || name[0] == '\0') return NULL;
 	for (size_t i = 0; i < __bni_libraries_len; ++i) {
-		if (__bni_libraries[i].name != NULL &&
-			__bni_libraries[i].getInfo != NULL &&
-			strcmp(name, __bni_libraries[i].name) == 0) {
-			return __bni_libraries[i].getInfo();
-		}
+		const BNIStaticLibrary *lib = &__bni_libraries[i];
+		if (lib->name == NULL || lib->getInfo == NULL) continue;
+		if (strcmp(name, lib->name) == 0) return lib->getInfo();
 	}
 	return NULL;
 }
