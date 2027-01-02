@@ -234,7 +234,7 @@
 #define BE_USE_BNI_MODULE               1
 
 #if BE_USE_BNI_MODULE
-#define BE_USE_STATIC_BNI               1
+#define BE_USE_STATIC_BNI               0
 
 #define BNI_OWNER_KEY                "__bni_owner"
 
